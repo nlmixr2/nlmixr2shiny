@@ -20,7 +20,7 @@ LazyData: true
 Depends:
     nlmixr2lib (>= 0.3.2.9000),
     nlmixr2data,
-    rxode2 (>= 5.1.7)
+    rxode2 (>= 5.1.8.9000)
 Imports:
     rstudioapi,
     xgxr,
@@ -48,4 +48,5 @@ Suggests:
     monolix2rx,
     campsismod (>= 1.4.0)
 Remotes:
-    nlmixr2/nlmixr2lib
+    nlmixr2/nlmixr2lib,
+    nlmixr2/rxode2
