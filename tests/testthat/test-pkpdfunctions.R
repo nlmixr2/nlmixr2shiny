@@ -318,3 +318,36 @@ test_that(".pkmodlib loads the model database without qs2", {
   expect_true(nrow(lib) > 0)
   expect_identical(lib, nlmixr2lib::modeldb)
 })
+
+test_that("PKph refuses a zero-order second path with a transit delay", {
+  expect_error(
+    PKph("First Order", "1 compartment", "Linear", "kel",
+         double_absorption = TRUE, da_type = "zero", da_delay = "transit", da_n = 3, da_f1 = 0.7),
+    regexp = "zero-order second path cannot use a transit delay"
+  )
+})
+
+test_that("PKph generates rxode2 piping for a second path", {
+  pipe <- PKph("First Order", "1 compartment", "Linear", "kel",
+               double_absorption = TRUE, da_type = "first", da_delay = "lag", da_f1 = 0.6)
+  expect_match(pipe, "addSecondAbsorption(type = \"first\", delay = \"lag\", f1 = 0.6)", fixed = TRUE)
+})
+
+test_that("PKph refuses two zero-order absorption routes", {
+  expect_error(
+    PKph("Zero Order", "1 compartment", "Linear", "kel",
+         double_absorption = TRUE, da_type = "zero", da_delay = "none", da_f1 = 0.7),
+    regexp = "cannot follow a zero-order first path"
+  )
+})
+
+test_that("PKph pipelines evaluate and solve with rxode2", {
+  pipe <- PKph("Transit", "2 compartment", "Michaelis-Menten", "kel", double_absorption = TRUE,
+               transit_compartment = 3, da_type = "zero", da_delay = "none")
+  m <- eval(str2lang(pipe))
+  expect_true(all(c("transit1", "central", "peripheral1") %in% m$state))
+  s <- as.data.frame(rxode2::rxSolve(m, rxode2::et(amt = 100, cmt = "depot") |>
+    rxode2::et(c(1, 4, 24))))
+  expect_true(all(is.finite(s$central)))
+})
+

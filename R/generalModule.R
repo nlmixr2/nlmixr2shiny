@@ -103,7 +103,7 @@ calculatingParameterEstimate <-function(results) {
 #' @return A Shiny UI object.
 #' @import shiny
 #' @import ggplot2
-#' @import nlmixr2lib
+#' @import rxode2
 #' @import nlmixr2data
 #' @importFrom stats setNames
 #' @export

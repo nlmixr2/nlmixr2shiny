@@ -26,7 +26,7 @@ rxUiGet.fullEtaAddExpr <- function(x, ...) {
   } else {
     .ret <- vapply(.etas,
            function(v) {
-             nlmixr2lib::defaultCombine("eta", v)
+             rxode2::defaultCombine("eta", v)
            }, character(1), USE.NAMES = FALSE)
   }
   # Quote the parameter name as a string literal rather than splicing it in as
@@ -36,7 +36,7 @@ rxUiGet.fullEtaAddExpr <- function(x, ...) {
   # (e.g. `alpha`, re-exported from scales via `import(ggplot2)`) resolves to
   # that function instead and fails `addEta()`'s numeric assertion.
   .q <- vapply(.etas, deparse1, character(1), USE.NAMES = FALSE)
-  setNames(paste0("results$parEstim <- nlmixr2lib::addEta(results$parEstim, ", .q, ")"),
+  setNames(paste0("results$parEstim <- rxode2::addEta(results$parEstim, ", .q, ")"),
            .ret)
 }
 
@@ -49,7 +49,7 @@ rxUiGet.fullOmegaShiny <- function(x, ...) {
   } else {
     .pureMuRef <- vapply(.etas,
                          function(v) {
-                           paste0(nlmixr2lib::defaultCombine("eta", v), "~ 0.1")
+                           paste0(rxode2::defaultCombine("eta", v), "~ 0.1")
                          }, character(1), USE.NAMES = FALSE)
     .pureMuRef <- str2lang(paste0("lotri::lotri(",
                                   paste(.pureMuRef, collapse=", "),

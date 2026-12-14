@@ -147,8 +147,8 @@ test_that("$fullEtaAddExpr", {
   tmp <- rxode2::rxode2(f)
 
   expect_equal(tmp$fullEtaAddExpr,
-               c(etaCl = "results$parEstim <- nlmixr2lib::addEta(results$parEstim, \"cl\")",
-                 etaV = "results$parEstim <- nlmixr2lib::addEta(results$parEstim, \"v\")"))
+               c(etaCl = "results$parEstim <- rxode2::addEta(results$parEstim, \"cl\")",
+                 etaV = "results$parEstim <- rxode2::addEta(results$parEstim, \"v\")"))
 
 })
 
@@ -176,8 +176,8 @@ test_that("$fullEtaAddExpr quotes parameter names that shadow visible functions"
   tmp <- rxode2::rxode2(f)
 
   expect_equal(tmp$fullEtaAddExpr,
-               c(etaAlpha = "results$parEstim <- nlmixr2lib::addEta(results$parEstim, \"alpha\")",
-                 etaV = "results$parEstim <- nlmixr2lib::addEta(results$parEstim, \"v\")"))
+               c(etaAlpha = "results$parEstim <- rxode2::addEta(results$parEstim, \"alpha\")",
+                 etaV = "results$parEstim <- rxode2::addEta(results$parEstim, \"v\")"))
 
   # the generated expression must actually be safe to eval(), not merely look
   # quoted: bind a same-named function in the calling scope the way

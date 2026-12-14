@@ -31,9 +31,9 @@ PKph <- function(absorption_method,
     }
   }
 
-  cmt <- switch(distribution_model, "1 compartment"="readModelDb('PK_1cmt_des')",
-                "2 compartment"="readModelDb('PK_2cmt_des')",
-                "3 compartment"="readModelDb('PK_3cmt_des')")
+  cmt <- switch(distribution_model, "1 compartment"="nlmixr2lib::readModelDb('PK_1cmt_des')",
+                "2 compartment"="nlmixr2lib::readModelDb('PK_2cmt_des')",
+                "3 compartment"="nlmixr2lib::readModelDb('PK_3cmt_des')")
 
 
 
@@ -72,6 +72,15 @@ PKph <- function(absorption_method,
     if (is.null(da_f1)) da_f1 <- 0.7
     da_type <- match.arg(da_type, c("first", "zero"))
     da_delay <- match.arg(da_delay, c("none", "lag", "transit"))
+    # a zero-order second path is a modeled duration on central; it has no
+    # transit chain to delay, so rxode2 refuses the combination
+    if (da_type == "zero" && da_delay == "transit") {
+      stop("a zero-order second path cannot use a transit delay; choose none or lag", call. = FALSE)
+    }
+    # two zero-order routes would each need a modeled duration on central
+    if (da_type == "zero" && absorption_method == "Zero Order") {
+      stop("a zero-order second path cannot follow a zero-order first path", call. = FALSE)
+    }
     da_call <- paste0("addSecondAbsorption(type = \"", da_type,
       "\", delay = \"", da_delay, "\"")
     if (da_delay == "transit") {
