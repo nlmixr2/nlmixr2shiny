@@ -208,6 +208,51 @@ test_that("pkServer: PKPD model generates combined pipeline", {
   })
 })
 
+test_that("pkServer: Indirect/Turnover PD renders its inputs and pipeline", {
+  results <- shiny::reactiveValues(
+    pkpdm = NULL,
+    pkpdpipe = NULL,
+    modelTypeSwitch = "Model Builder",
+    modlibInput = NULL,
+    absorption_method = NULL,
+    distribution_model = NULL,
+    elimination_method = NULL,
+    parameterization = NULL,
+    pk_switch = TRUE,
+    pd_switch = TRUE,
+    transit_compartment = NULL,
+    response_type = "Indirect/Turnover",
+    drug_action = "Emax",
+    baseline = NULL,
+    type_of_model = "stimulation of output",
+    sigmoidicity = FALSE,
+    par_bas = FALSE
+  )
+
+  shiny::testServer(nlmixr2shiny:::pkServer, args = list(results = results), {
+    session$setInputs(
+      modelTypeSwitch = "Model Builder",
+      absorption_method = "First Order",
+      distribution_model = "1 compartment",
+      elimination_method = "Linear",
+      parameterization = "Cl/V",
+      pk_switch = TRUE,
+      pd_switch = TRUE,
+      response_type = "Indirect/Turnover",
+      drug_action = "Emax",
+      type_of_model = "stimulation of output",
+      sigmoidicity = FALSE,
+      par_bas = TRUE
+    )
+    expect_true(grepl("type_of_model", output$second_dropdown_ui$html))
+    expect_true(grepl("par_bas", output$parameter_base_ui$html))
+    expect_true(grepl("drug_action", output$third_dropdown_ui$html))
+    expect_equal(results$type_of_model, "stimulation of output")
+    expect_true(results$par_bas)
+    expect_true(grepl("addIndirect", results$pkpdpipe))
+  })
+})
+
 test_that("pkServer: modelTypeSwitchUi renders Reset+Current when modelModified=TRUE", {
   results <- shiny::reactiveValues(
     pkpdm = NULL,
