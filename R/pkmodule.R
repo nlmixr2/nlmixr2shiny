@@ -1,9 +1,8 @@
-
-.modellib <- new.env(parent=emptyenv())
+.modellib <- new.env(parent = emptyenv())
 .modellib$modeldb <- NULL
 
-.pkmodlib <- function()  {
-  if(is.null(.modellib$modeldb)) {
+.pkmodlib <- function() {
+  if (is.null(.modellib$modeldb)) {
     # the exported dataset is the same object nlmixr2lib writes to its
     # inst/ copy, so read it directly instead of a serialized file
     .modellib$modeldb <- nlmixr2lib::modeldb
@@ -15,22 +14,77 @@ pkUI <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      column(3,
-             uiOutput(ns("modelTypeSwitchUi"))),
-      column(9,
-             ## shinyFiles::shinyFilesButton(ns("modelImport"), "Model Import",
-             ##                              title = "Please select a model to import:",
-             ##                              multiple = FALSE)
-             h4("")
-             )
-     ),
+      column(3, uiOutput(ns("modelTypeSwitchUi"))),
+      column(
+        9,
+        ## shinyFiles::shinyFilesButton(ns("modelImport"), "Model Import",
+        ##                              title = "Please select a model to import:",
+        ##                              multiple = FALSE)
+        h4("")
+      )
+    ),
     uiOutput(ns("modelTypeUi"))
   )
+}
+
+#' Second absorption path input choices that PKph() accepts
+#'
+#' A zero-order second path cannot follow a zero-order first path, and a
+#' zero-order second path cannot use a transit delay; offering only the
+#' valid choices keeps PKph() from refusing the user's selection.
+#'
+#' @param absorption_method the first-path absorption method
+#' @return named character vector of choices for the select input
+#' @noRd
+.daTypeChoices <- function(absorption_method) {
+  .ret <- c("First Order" = "first", "Zero Order" = "zero")
+  if (identical(absorption_method, "Zero Order")) {
+    .ret <- .ret[.ret != "zero"]
+  }
+  .ret
+}
+
+#' Second absorption path delay choices that PKph() accepts
+#'
+#' @param da_type the second-path input type
+#' @return named character vector of choices for the select input
+#' @noRd
+.daDelayChoices <- function(da_type) {
+  .ret <- c("None" = "none", "Lag" = "lag", "Transit" = "transit")
+  if (identical(da_type, "zero")) {
+    .ret <- .ret[.ret != "transit"]
+  }
+  .ret
+}
+
+#' Keep a select input's value when it is still a valid choice
+#' @noRd
+.keepSelected <- function(value, choices, default = choices[[1]]) {
+  if (!is.null(value) && value %in% choices) value else default
 }
 
 pkServer <- function(id, results) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
+    # only offer second-path combinations that PKph() can build
+    observeEvent(input$absorption_method, {
+      .choices <- .daTypeChoices(input$absorption_method)
+      updateSelectInput(
+        session,
+        "da_type",
+        choices = .choices,
+        selected = .keepSelected(input$da_type, .choices)
+      )
+    })
+    observeEvent(input$da_type, {
+      .choices <- .daDelayChoices(input$da_type)
+      updateSelectInput(
+        session,
+        "da_delay",
+        choices = .choices,
+        selected = .keepSelected(input$da_delay, .choices)
+      )
+    })
     ## shinyFiles::shinyFileChoose(input, ns("modelImport"),
     ##                             roots = c(wd = "."),
     ##                             ## filetypes = c("txt", "r", "R", "res", "lst",
@@ -43,14 +97,18 @@ pkServer <- function(id, results) {
           inputId = ns("modelTypeSwitch"),
           label = NULL,
           choices = c("Reset Model", "Current Model"),
-          selected = "Current Model")
-      } else if (length(results$modelModified) == 0 ||
-                   is.na(results$modelModified)) {
+          selected = "Current Model"
+        )
+      } else if (
+        length(results$modelModified) == 0 ||
+          is.na(results$modelModified)
+      ) {
         shinyWidgets::radioGroupButtons(
           inputId = ns("modelTypeSwitch"),
           label = NULL,
           choices = c("Model Builder", "Model Library"),
-          selected = "Model Builder")
+          selected = "Model Builder"
+        )
         results$modelModified <- FALSE
         results$pkpdm <- NULL
       } else {
@@ -58,7 +116,8 @@ pkServer <- function(id, results) {
           inputId = ns("modelTypeSwitch"),
           label = NULL,
           choices = c("Model Builder", "Model Library"),
-          selected = "Model Builder")
+          selected = "Model Builder"
+        )
       }
     })
     output$modelTypeUi <- renderUI({
@@ -67,80 +126,167 @@ pkServer <- function(id, results) {
         results$modelModified <- NA
       } else if (input$modelTypeSwitch == "Model Builder") {
         list(
-          shinyWidgets::materialSwitch(ns("pk_switch"), label = "PK", value = TRUE),
+          shinyWidgets::materialSwitch(
+            ns("pk_switch"),
+            label = "PK",
+            value = TRUE
+          ),
           conditionalPanel(
-            condition = paste0("input['", ns("pk_switch"), "'] && !input['", ns("modlib_switch"), "']"),
+            condition = paste0(
+              "input['",
+              ns("pk_switch"),
+              "'] && !input['",
+              ns("modlib_switch"),
+              "']"
+            ),
             fluidRow(
-              column(3,
-                     selectInput(ns("absorption_method"),
-                                 "Absorption Method",
-                                 choices = c("IV/Infusion/Bolus", "First Order", "Zero Order", "Transit", "Weibull"), selectize = FALSE, size = 5),
-                     conditionalPanel(
-                       condition = paste0("input['", ns("absorption_method"), "'] == 'Transit'"),
-                       sliderInput(ns("transit_compartment"),
-                                   "Number of Transit Compartments",
-                                   min = 1, max = 50, value = 1)
-                     ),
-                     shinyWidgets::materialSwitch(ns("double_absorption"),
-                                                  label = "Double absorption (second path)",
-                                                  value = FALSE),
-                     conditionalPanel(
-                       condition = paste0("input['", ns("double_absorption"), "'] && input['", ns("absorption_method"), "'] != 'IV/Infusion/Bolus'"),
-                       selectInput(ns("da_type"), "Second path input",
-                                   choices = c("First Order" = "first", "Zero Order" = "zero"),
-                                   selectize = FALSE, size = 2),
-                       selectInput(ns("da_delay"), "Second path delay",
-                                   choices = c("None" = "none", "Lag" = "lag", "Transit" = "transit"),
-                                   selectize = FALSE, size = 3),
-                       conditionalPanel(
-                         condition = paste0("input['", ns("da_delay"), "'] == 'transit'"),
-                         sliderInput(ns("da_n"),
-                                     "Second path transit compartments",
-                                     min = 1, max = 50, value = 3)
-                       ),
-                       sliderInput(ns("da_f1"),
-                                   "Fraction to first path (F1)",
-                                   min = 0.01, max = 0.99, value = 0.7, step = 0.01)
-                     )
-                     ),
-              column(3,
-                     selectInput(ns("distribution_model"),
-                                 "Distribution Model",
-                                 choices = c("1 compartment", "2 compartment", "3 compartment"), selectize = FALSE, size = 3)
-                     ),
-              column(3,
-                     selectInput(ns("elimination_method"), "Elimination Method",
-                                 choices = c("Linear", "Michaelis-Menten"), selectize = FALSE, size = 2)
-                     ),
-              column(3,
-                     uiOutput(ns("parameterization_ui"))
-                     )
+              column(
+                3,
+                selectInput(
+                  ns("absorption_method"),
+                  "Absorption Method",
+                  choices = c(
+                    "IV/Infusion/Bolus",
+                    "First Order",
+                    "Zero Order",
+                    "Transit",
+                    "Weibull"
+                  ),
+                  selectize = FALSE,
+                  size = 5
+                ),
+                conditionalPanel(
+                  condition = paste0(
+                    "input['",
+                    ns("absorption_method"),
+                    "'] == 'Transit'"
+                  ),
+                  sliderInput(
+                    ns("transit_compartment"),
+                    "Number of Transit Compartments",
+                    min = 1,
+                    max = 50,
+                    value = 1
+                  )
+                ),
+                shinyWidgets::materialSwitch(
+                  ns("double_absorption"),
+                  label = "Double absorption (second path)",
+                  value = FALSE
+                ),
+                conditionalPanel(
+                  condition = paste0(
+                    "input['",
+                    ns("double_absorption"),
+                    "'] && input['",
+                    ns("absorption_method"),
+                    "'] != 'IV/Infusion/Bolus'"
+                  ),
+                  selectInput(
+                    ns("da_type"),
+                    "Second path input",
+                    choices = c("First Order" = "first", "Zero Order" = "zero"),
+                    selectize = FALSE,
+                    size = 2
+                  ),
+                  selectInput(
+                    ns("da_delay"),
+                    "Second path delay",
+                    choices = c(
+                      "None" = "none",
+                      "Lag" = "lag",
+                      "Transit" = "transit"
+                    ),
+                    selectize = FALSE,
+                    size = 3
+                  ),
+                  conditionalPanel(
+                    condition = paste0(
+                      "input['",
+                      ns("da_delay"),
+                      "'] == 'transit'"
+                    ),
+                    sliderInput(
+                      ns("da_n"),
+                      "Second path transit compartments",
+                      min = 1,
+                      max = 50,
+                      value = 3
+                    )
+                  ),
+                  sliderInput(
+                    ns("da_f1"),
+                    "Fraction to first path (F1)",
+                    min = 0.01,
+                    max = 0.99,
+                    value = 0.7,
+                    step = 0.01
+                  )
+                )
+              ),
+              column(
+                3,
+                selectInput(
+                  ns("distribution_model"),
+                  "Distribution Model",
+                  choices = c(
+                    "1 compartment",
+                    "2 compartment",
+                    "3 compartment"
+                  ),
+                  selectize = FALSE,
+                  size = 3
+                )
+              ),
+              column(
+                3,
+                selectInput(
+                  ns("elimination_method"),
+                  "Elimination Method",
+                  choices = c("Linear", "Michaelis-Menten"),
+                  selectize = FALSE,
+                  size = 2
+                )
+              ),
+              column(3, uiOutput(ns("parameterization_ui")))
             )
           ),
-          shinyWidgets::materialSwitch(ns("pd_switch"), label = "PD", value = FALSE),
+          shinyWidgets::materialSwitch(
+            ns("pd_switch"),
+            label = "PD",
+            value = FALSE
+          ),
           conditionalPanel(
-            condition = paste0("input['", ns("pd_switch"), "'] &&!input['", ns("modlib_switch"), "']"),
-            fluidRow(
-              column(4,
-                     selectInput(ns("response_type"), "Response",
-                                 choices = c("Direct/Immediate", "Indirect/Turnover", "Effect Compartment"), selectize = FALSE, size = 3)
-                     ),
-              column(4,
-                     uiOutput(ns("second_dropdown_ui"))
-                     ),
-              column(4,
-                     uiOutput(ns("third_dropdown_ui"))
-                     )
+            condition = paste0(
+              "input['",
+              ns("pd_switch"),
+              "'] &&!input['",
+              ns("modlib_switch"),
+              "']"
             ),
             fluidRow(
-              column(12,
-                     uiOutput(ns("sigmoidicity_ui"))
-                     )
+              column(
+                4,
+                selectInput(
+                  ns("response_type"),
+                  "Response",
+                  choices = c(
+                    "Direct/Immediate",
+                    "Indirect/Turnover",
+                    "Effect Compartment"
+                  ),
+                  selectize = FALSE,
+                  size = 3
+                )
+              ),
+              column(4, uiOutput(ns("second_dropdown_ui"))),
+              column(4, uiOutput(ns("third_dropdown_ui")))
             ),
             fluidRow(
-              column(12,
-                     uiOutput(ns("parameter_base_ui"))
-                     )
+              column(12, uiOutput(ns("sigmoidicity_ui")))
+            ),
+            fluidRow(
+              column(12, uiOutput(ns("parameter_base_ui")))
             )
           )
         )
@@ -153,13 +299,16 @@ pkServer <- function(id, results) {
                 inputId = ns("modlibInput"),
                 label = "Select Model from Model Library",
                 choices = .pkmodlib()$name,
-                choicesOpt=list(
+                choicesOpt = list(
                   subtext = .pkmodlib()$description
                 ),
-                options = shinyWidgets::pickerOptions(container = "body",
-                                                      liveSearch = TRUE),
+                options = shinyWidgets::pickerOptions(
+                  container = "body",
+                  liveSearch = TRUE
+                ),
                 width = "100%",
-                selected = NULL)
+                selected = NULL
+              )
             )
           )
         )
@@ -168,7 +317,9 @@ pkServer <- function(id, results) {
           fluidRow(
             column(
               width = 12,
-              h4("Current model in use, you reset the model to use Model Builder, Model Library, or Import a model"),
+              h4(
+                "Current model in use, you reset the model to use Model Builder, Model Library, or Import a model"
+              ),
               verbatimTextOutput(ns("currentModelOutput"))
             )
           )
@@ -181,50 +332,106 @@ pkServer <- function(id, results) {
 
     # UI for parameterization based on distribution model
     output$parameterization_ui <- renderUI({
-      choices <- switch(input$distribution_model,
-                        "1 compartment" = c("Cl/V", "kel", "alpha"),
-                        "2 compartment" = c("Cl/V", "Cl/Vss", "alpha", "k21", "aob", "kel"),
-                        "3 compartment" = c("Cl/V", "alpha", "k21", "kel"))
-      selectInput(ns("parameterization"), "Parameterization", choices = choices, selectize = FALSE, size = length(choices))
+      choices <- switch(
+        input$distribution_model,
+        "1 compartment" = c("Cl/V", "kel", "alpha"),
+        "2 compartment" = c("Cl/V", "Cl/Vss", "alpha", "k21", "aob", "kel"),
+        "3 compartment" = c("Cl/V", "alpha", "k21", "kel")
+      )
+      selectInput(
+        ns("parameterization"),
+        "Parameterization",
+        choices = choices,
+        selectize = FALSE,
+        size = length(choices)
+      )
     })
 
     # UI for second dropdown based on response type
     output$second_dropdown_ui <- renderUI({
-      if (input$response_type %in% c("Direct/Immediate", "Effect Compartment")) {
-        selectInput(ns("drug_action"), "Drug Action",
-                    choices = c("Emax", "Imax", "linear", "logarithmic", "quadratic"), selectize = FALSE, size = 5)
+      if (
+        input$response_type %in% c("Direct/Immediate", "Effect Compartment")
+      ) {
+        selectInput(
+          ns("drug_action"),
+          "Drug Action",
+          choices = c("Emax", "Imax", "linear", "logarithmic", "quadratic"),
+          selectize = FALSE,
+          size = 5
+        )
       } else if (input$response_type == "Indirect/Turnover") {
-        selectInput(ns("type_of_model"), "Type of Model",
-                    choices = c("stimulation of input", "stimulation of output",
-                                "inhibition of input", "inhibition of output"), selectize = FALSE, size = 4)
+        selectInput(
+          ns("type_of_model"),
+          "Type of Model",
+          choices = c(
+            "stimulation of input",
+            "stimulation of output",
+            "inhibition of input",
+            "inhibition of output"
+          ),
+          selectize = FALSE,
+          size = 4
+        )
       }
     })
 
     # UI for parameter baseline checkbox based on response type
     output$parameter_base_ui <- renderUI({
-      if (length(input$response_type) == 1 && input$response_type == "Indirect/Turnover") {
+      if (
+        length(input$response_type) == 1 &&
+          input$response_type == "Indirect/Turnover"
+      ) {
         fluidRow(
-          column(12, checkboxInput(ns("par_bas"), label = "Parameterize baseline instead of kin", value = FALSE))
+          column(
+            12,
+            checkboxInput(
+              ns("par_bas"),
+              label = "Parameterize baseline instead of kin",
+              value = FALSE
+            )
+          )
         )
       }
     })
 
     # UI for third dropdown based on drug action and response type
     output$third_dropdown_ui <- renderUI({
-      if (input$response_type %in% c("Direct/Immediate", "Effect Compartment")) {
-        selectInput(ns("baseline"), "Baseline",
-                    choices = c("baseline = 0", "constant", "1-exp", "linear", "exp"), selectize = FALSE, size = 5)
+      if (
+        input$response_type %in% c("Direct/Immediate", "Effect Compartment")
+      ) {
+        selectInput(
+          ns("baseline"),
+          "Baseline",
+          choices = c("baseline = 0", "constant", "1-exp", "linear", "exp"),
+          selectize = FALSE,
+          size = 5
+        )
       } else if (input$response_type == "Indirect/Turnover") {
-        selectInput(ns("drug_action"), "Drug Action",
-                    choices = c("Emax", "Imax", "linear", "logarithmic", "quadratic"), selectize = FALSE, size = 5)
+        selectInput(
+          ns("drug_action"),
+          "Drug Action",
+          choices = c("Emax", "Imax", "linear", "logarithmic", "quadratic"),
+          selectize = FALSE,
+          size = 5
+        )
       }
     })
 
     # UI for sigmoidicity checkbox based on drug action
     output$sigmoidicity_ui <- renderUI({
-      if (length(input$drug_action) == 1 && input$drug_action %in% c("Emax", "Imax")) {
+      if (
+        length(input$drug_action) == 1 &&
+          input$drug_action %in% c("Emax", "Imax")
+      ) {
         fluidRow(
-          column(12, checkboxInput(ns("sigmoidicity"), "Sigmoidicity or Hill Constant", value = FALSE))
+          column(
+            12,
+            checkboxInput(
+              ns("sigmoidicity"),
+              "Sigmoidicity or Hill Constant",
+              value = FALSE
+            )
+          )
         )
       }
     })
@@ -253,13 +460,17 @@ pkServer <- function(id, results) {
       results$response_type <- input$response_type
       results$drug_action <- input$drug_action
 
-      if (input$response_type %in% c("Direct/Immediate", "Effect Compartment")) {
+      if (
+        input$response_type %in% c("Direct/Immediate", "Effect Compartment")
+      ) {
         results$baseline <- input$baseline
       } else if (input$response_type == "Indirect/Turnover") {
         results$type_of_model <- input$type_of_model
       }
 
-      if (!is.null(input$drug_action) && input$drug_action %in% c("Emax", "Imax")) {
+      if (
+        !is.null(input$drug_action) && input$drug_action %in% c("Emax", "Imax")
+      ) {
         results$sigmoidicity <- input$sigmoidicity
       }
 
@@ -287,19 +498,38 @@ pkServer <- function(id, results) {
         response_type = results$response_type,
         drug_action = results$drug_action
       )
-      if (results$response_type %in% c("Direct/Immediate", "Effect Compartment")) {
+      if (
+        results$response_type %in% c("Direct/Immediate", "Effect Compartment")
+      ) {
         pd_values$baseline <- results$baseline
       } else if (results$response_type == "Indirect/Turnover") {
         pd_values$type_of_model <- results$type_of_model
         pd_values$par_bas <- isTRUE(results$par_bas)
       }
-      if (length(results$drug_action) == 1 && results$drug_action %in% c("Emax", "Imax")) {
+      if (
+        length(results$drug_action) == 1 &&
+          results$drug_action %in% c("Emax", "Imax")
+      ) {
         pd_values$sigmoidicity <- results$sigmoidicity
       }
 
-      pk_output <- ifelse(results$pk_switch, do.call(PKph, pk_values), "")
+      # PKph() refuses some second-path combinations; an uncaught error in
+      # an observer would end the Shiny session, so report it and keep the
+      # last valid pipeline instead
+      pk_output <- ""
+      if (isTRUE(results$pk_switch)) {
+        pk_output <- tryCatch(do.call(PKph, pk_values), error = function(e) {
+          showNotification(conditionMessage(e), type = "error")
+          NULL
+        })
+        if (is.null(pk_output)) return(invisible())
+      }
       pd_output <- ifelse(results$pd_switch, do.call(PDph, pd_values), "")
-      pkpdmod <- ifelse(results$pk_switch || results$pd_switch, jPh(pk_output, pd_output), "")
+      pkpdmod <- ifelse(
+        results$pk_switch || results$pd_switch,
+        jPh(pk_output, pd_output),
+        ""
+      )
       results$pkpdpipe <- pkpdmod
     })
   })
