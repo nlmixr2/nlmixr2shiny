@@ -70,10 +70,10 @@ getNewResidDfForEndpoint <- function(ri, input, x, single) {
       } else {
         .n <- ifelse(n == "exp", "c", n)
         if (single) {
-          return(nlmixr2lib::defaultCombine(.n,
+          return(rxode2::defaultCombine(.n,
                                             ifelse(n %in% c("add", "prop", "pow"), "sd", "")))
         } else {
-          return(nlmixr2lib::defaultCombine(x, .n,
+          return(rxode2::defaultCombine(x, .n,
                                             ifelse(n %in% c("add", "prop", "pow"), "sd", "")))
         }
       }
@@ -92,7 +92,7 @@ getNewResidDfForEndpoint <- function(ri, input, x, single) {
         if (single) {
           return(n)
         } else {
-          return(nlmixr2lib::defaultCombine(x, n))
+          return(rxode2::defaultCombine(x, n))
         }
       }
     })
