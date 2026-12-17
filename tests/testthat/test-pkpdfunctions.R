@@ -560,3 +560,37 @@ test_that("PKph pipelines evaluate and solve with rxode2", {
   ))
   expect_true(all(is.finite(s$central)))
 })
+
+test_that("PKph generates the analytic transit forms", {
+  .ode <- PKph("Transit", "1 compartment", "Linear", "kel", transit_compartment = 3)
+  expect_match(.ode, "addTransit(3)", fixed = TRUE)
+
+  .ana <- PKph("Transit", "1 compartment", "Linear", "kel",
+               transit_compartment = 3, transit_type = "analytic")
+  expect_match(.ana, "addTransitAnalytic()", fixed = TRUE)
+  expect_false(grepl("addTransit(3)", .ana, fixed = TRUE))
+
+  .da <- PKph("First Order", "1 compartment", "Linear", "kel",
+              double_absorption = TRUE, da_type = "first", da_delay = "transit",
+              da_n = 2, da_transit_type = "analytic")
+  expect_match(.da, "transitType = \"analytic\"", fixed = TRUE)
+  expect_false(grepl("n = 2", .da, fixed = TRUE))
+})
+
+test_that("PKph generates the metabolite and first-pass options", {
+  .frac <- PKph("First Order", "1 compartment", "Linear", "kel", metabolite = TRUE)
+  expect_match(.frac, "addMetabolite()", fixed = TRUE)
+
+  .rate <- PKph("First Order", "1 compartment", "Linear", "kel", metabolite = TRUE,
+                metabolite_transform = "rate", metabolite_reversible = TRUE,
+                metabolite_nperipheral = 1, metabolite_elimination = "Michaelis-Menten")
+  expect_match(.rate, "transform = \"rate\"", fixed = TRUE)
+  expect_match(.rate, "reversible = TRUE", fixed = TRUE)
+  expect_match(.rate, "nperipheral = 1", fixed = TRUE)
+  expect_match(.rate, "elimination = \"mm\"", fixed = TRUE)
+
+  .fp <- PKph("First Order", "1 compartment", "Linear", "kel",
+              metabolite = TRUE, first_pass = TRUE, first_pass_fd = 0.6)
+  expect_match(.fp, "addFirstPassEffect(fd = 0.6)", fixed = TRUE)
+})
+
