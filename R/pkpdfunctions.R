@@ -3,11 +3,20 @@ PKph <- function(absorption_method,
                  elimination_method,
                  parameterization,
                  transit_compartment = NULL,
+                 transit_type = "ode",
                  double_absorption = FALSE,
                  da_type = "first",
                  da_delay = "none",
                  da_n = 3,
-                 da_f1 = 0.7) {
+                 da_f1 = 0.7,
+                 da_transit_type = "ode",
+                 metabolite = FALSE,
+                 metabolite_transform = "fraction",
+                 metabolite_reversible = FALSE,
+                 metabolite_nperipheral = 0L,
+                 metabolite_elimination = "linear",
+                 first_pass = FALSE,
+                 first_pass_fd = 0.5) {
   parme <- ""
   if(length(parameterization)==1){
     if(distribution_model=="1 compartment" && length(distribution_model)==1){
@@ -45,8 +54,13 @@ PKph <- function(absorption_method,
   pkpipe <- c(pkpipe, Elim)
 
   if(absorption_method=="Transit"){
-
-    tran <- paste("addTransit(",transit_compartment,")",sep="")
+    # the transit delay is either an explicit compartment chain (the ODE
+    # form) or the analytic transit() input parameterized by Mtt and Ktr
+    if (identical(transit_type, "analytic")) {
+      tran <- "addTransitAnalytic()"
+    } else {
+      tran <- paste("addTransit(",transit_compartment,")",sep="")
+    }
   } else if(absorption_method=="First Order"){
     tran <- ""
   }else if(absorption_method=="IV/Infusion/Bolus"){
@@ -84,10 +98,41 @@ PKph <- function(absorption_method,
     da_call <- paste0("addSecondAbsorption(type = \"", da_type,
       "\", delay = \"", da_delay, "\"")
     if (da_delay == "transit") {
-      da_call <- paste0(da_call, ", n = ", as.integer(da_n))
+      if (identical(da_transit_type, "analytic")) {
+        da_call <- paste0(da_call, ", transitType = \"analytic\"")
+      } else {
+        da_call <- paste0(da_call, ", n = ", as.integer(da_n))
+      }
     }
     da_call <- paste0(da_call, ", f1 = ", da_f1, ")")
     pkpipe <- c(pkpipe, da_call)
+  }
+
+  # a parent-metabolite model: the metabolite is formed from the parent's
+  # elimination (a fraction of it, or a free transfer rate) and has its own
+  # elimination and optional peripheral compartments
+  if (isTRUE(metabolite)) {
+    met_call <- "addMetabolite("
+    if (identical(metabolite_transform, "rate")) {
+      met_call <- paste0(met_call, "transform = \"rate\"")
+      if (isTRUE(metabolite_reversible)) {
+        met_call <- paste0(met_call, ", reversible = TRUE")
+      }
+    }
+    if (metabolite_nperipheral > 0L) {
+      met_call <- paste0(met_call, ", nperipheral = ", as.integer(metabolite_nperipheral))
+    }
+    if (identical(metabolite_elimination, "Michaelis-Menten")) {
+      met_call <- paste0(met_call, ", elimination = \"mm\"")
+    }
+    met_call <- paste0(met_call, ")")
+    pkpipe <- c(pkpipe, met_call)
+  }
+
+  # the first-pass effect splits the dose between the parent's and the
+  # metabolite's central compartments
+  if (isTRUE(first_pass)) {
+    pkpipe <- c(pkpipe, paste0("addFirstPassEffect(fd = ", first_pass_fd, ")"))
   }
 
   pkpipe <- pkpipe[pkpipe != ""]

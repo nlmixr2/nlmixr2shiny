@@ -161,12 +161,29 @@ pkServer <- function(id, results) {
                     ns("absorption_method"),
                     "'] == 'Transit'"
                   ),
-                  sliderInput(
-                    ns("transit_compartment"),
-                    "Number of Transit Compartments",
-                    min = 1,
-                    max = 50,
-                    value = 1
+                  selectInput(
+                    ns("transit_type"),
+                    "Transit parameterization",
+                    choices = c(
+                      "Transit compartments (ODE)" = "ode",
+                      "Mean transit time (analytic)" = "analytic"
+                    ),
+                    selectize = FALSE,
+                    size = 2
+                  ),
+                  conditionalPanel(
+                    condition = paste0(
+                      "input['",
+                      ns("transit_type"),
+                      "'] == 'ode'"
+                    ),
+                    sliderInput(
+                      ns("transit_compartment"),
+                      "Number of Transit Compartments",
+                      min = 1,
+                      max = 50,
+                      value = 1
+                    )
                   )
                 ),
                 shinyWidgets::materialSwitch(
@@ -206,12 +223,29 @@ pkServer <- function(id, results) {
                       ns("da_delay"),
                       "'] == 'transit'"
                     ),
-                    sliderInput(
-                      ns("da_n"),
-                      "Second path transit compartments",
-                      min = 1,
-                      max = 50,
-                      value = 3
+                    selectInput(
+                      ns("da_transit_type"),
+                      "Second path transit parameterization",
+                      choices = c(
+                        "Transit compartments (ODE)" = "ode",
+                        "Mean transit time (analytic)" = "analytic"
+                      ),
+                      selectize = FALSE,
+                      size = 2
+                    ),
+                    conditionalPanel(
+                      condition = paste0(
+                        "input['",
+                        ns("da_transit_type"),
+                        "'] == 'ode'"
+                      ),
+                      sliderInput(
+                        ns("da_n"),
+                        "Second path transit compartments",
+                        min = 1,
+                        max = 50,
+                        value = 3
+                      )
                     )
                   ),
                   sliderInput(
@@ -249,6 +283,81 @@ pkServer <- function(id, results) {
                 )
               ),
               column(3, uiOutput(ns("parameterization_ui")))
+            )
+          ),
+          shinyWidgets::materialSwitch(
+            ns("metabolite_switch"),
+            label = "Metabolite",
+            value = FALSE
+          ),
+          conditionalPanel(
+            condition = paste0(
+              "input['",
+              ns("metabolite_switch"),
+              "'] &&!input['",
+              ns("modlib_switch"),
+              "']"
+            ),
+            fluidRow(
+              column(
+                3,
+                selectInput(
+                  ns("metabolite_transform"),
+                  "Metabolite formation",
+                  choices = c(
+                    "Fraction of parent elimination" = "fraction",
+                    "Transfer rate (Kpm)" = "rate"
+                  ),
+                  selectize = FALSE,
+                  size = 2
+                ),
+                conditionalPanel(
+                  condition = paste0(
+                    "input['",
+                    ns("metabolite_transform"),
+                    "'] == 'rate'"
+                  ),
+                  shinyWidgets::materialSwitch(
+                    ns("metabolite_reversible"),
+                    label = "Back-transform to parent (Kmp)",
+                    value = FALSE
+                  )
+                ),
+                selectInput(
+                  ns("metabolite_elimination"),
+                  "Metabolite elimination",
+                  choices = c("Linear", "Michaelis-Menten"),
+                  selectize = FALSE,
+                  size = 2
+                ),
+                selectInput(
+                  ns("metabolite_nperipheral"),
+                  "Metabolite peripheral compartments",
+                  choices = c("0" = 0, "1" = 1, "2" = 2),
+                  selectize = FALSE,
+                  size = 2
+                ),
+                shinyWidgets::materialSwitch(
+                  ns("first_pass_switch"),
+                  label = "First-pass effect",
+                  value = FALSE
+                ),
+                conditionalPanel(
+                  condition = paste0(
+                    "input['",
+                    ns("first_pass_switch"),
+                    "']"
+                  ),
+                  sliderInput(
+                    ns("first_pass_fd"),
+                    "Fraction to parent (Fd)",
+                    min = 0.01,
+                    max = 0.99,
+                    value = 0.5,
+                    step = 0.01
+                  )
+                )
+              )
             )
           ),
           shinyWidgets::materialSwitch(
@@ -452,9 +561,18 @@ pkServer <- function(id, results) {
       results$da_delay <- input$da_delay
       results$da_n <- input$da_n
       results$da_f1 <- input$da_f1
+      results$da_transit_type <- input$da_transit_type
+      results$metabolite_switch <- isTRUE(input$metabolite_switch)
+      results$metabolite_transform <- input$metabolite_transform
+      results$metabolite_reversible <- isTRUE(input$metabolite_reversible)
+      results$metabolite_elimination <- input$metabolite_elimination
+      results$metabolite_nperipheral <- input$metabolite_nperipheral
+      results$first_pass_switch <- isTRUE(input$first_pass_switch)
+      results$first_pass_fd <- input$first_pass_fd
       req(input$absorption_method)
       if (input$absorption_method == "Transit") {
         results$transit_compartment <- input$transit_compartment
+        results$transit_type <- input$transit_type
       }
 
       results$response_type <- input$response_type
@@ -492,6 +610,18 @@ pkServer <- function(id, results) {
       )
       if (results$absorption_method == "Transit") {
         pk_values$transit_compartment <- results$transit_compartment
+        pk_values$transit_type <- results$transit_type
+      }
+      if (isTRUE(results$metabolite_switch)) {
+        pk_values$metabolite <- TRUE
+        pk_values$metabolite_transform <- results$metabolite_transform
+        pk_values$metabolite_reversible <- isTRUE(results$metabolite_reversible)
+        pk_values$metabolite_elimination <- results$metabolite_elimination
+        pk_values$metabolite_nperipheral <- as.integer(results$metabolite_nperipheral)
+      }
+      if (isTRUE(results$first_pass_switch)) {
+        pk_values$first_pass <- TRUE
+        pk_values$first_pass_fd <- results$first_pass_fd
       }
 
       pd_values <- list(
